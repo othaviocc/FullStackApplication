@@ -10,7 +10,7 @@ Variáveis de ambiente (opcionais, têm valor padrão):
     DB_NAME (default: servidores_db)
     DB_USER (default: postgres)
     DB_PASSWORD (default: estudo123)
-    CARREIRA_CSV (default: CARREIRA-012017.csv)
+    CARREIRA_CSV (default: ../db/CARREIRA_082026.txt)
 
 Requisitos: pandas, psycopg2-binary  (ver requirements.txt)
 """
@@ -33,7 +33,7 @@ DB_CONFIG = {
     "password": os.getenv("DB_PASSWORD", "estudo123"),
 }
 
-CARREIRA_CSV = os.getenv("CARREIRA_CSV", "../db/CARREIRA-012017.csv")
+CARREIRA_CSV = os.getenv("CARREIRA_CSV", "../db/CARREIRA_082026.txt")
 
 
 LIMITE_LINHAS_TESTE = None
@@ -73,9 +73,23 @@ LIMITE_TAMANHO = {
 }
 
 
+# Linhas de soma que o arquivo de origem mistura com os servidores, ex:
+#   "TOTAL DA CARREIRA 972:" e "TOTAL GERAL:" (CPF vazio, valor = soma)
+REGEX_LINHA_TOTAL = r"^TOTAL( DA CARREIRA \S+| GERAL)\s*:"
+
+
 # --------------------------------------------------------------
 # Helpers de limpeza 
 # --------------------------------------------------------------
+def linhas_antes_do_header(caminho: str) -> int:
+    """Os arquivos a partir de 2026 começam com uma linha de título
+    (ex: 'CARREIRA.082026') antes do header 'Nome;CPF;...'. Os antigos não.
+    Retorna quantas linhas pular para cair direto no header."""
+    with open(caminho, encoding="latin1") as f:
+        primeira = f.readline()
+    return 0 if primeira.lstrip().upper().startswith("NOME;") else 1
+
+
 def strip_str(series: pd.Series) -> pd.Series:
     """Remove espaços sobrando e transforma vazio/'nan' em None (NULL no banco)."""
     return series.astype(str).str.strip().replace({"": None, "nan": None})
@@ -104,12 +118,14 @@ def carregar_ativos(conn):
     total_descartadas = [0]  # linhas sem nome
     total_campo_invalido = [{}]  # {nome_coluna: quantidade_anulada}
     total_linhas_lixo = [0]  # linhas completamente descartadas por erro de dado
+    total_linhas_total = [0]  # linhas de soma "TOTAL DA CARREIRA"/"TOTAL GERAL"
 
     reader = pd.read_csv(
         CARREIRA_CSV,
         sep=";",
         encoding="latin1",   # o mesmo "28591 / ISO" que você usou no Power BI
         dtype=str,
+        skiprows=linhas_antes_do_header(CARREIRA_CSV),
         chunksize=CHUNKSIZE,
         quoting=csv.QUOTE_NONE,  # ignora aspas por completo - o arquivo não usa
                                  # aspas de verdade, e um '"' acidental (corrupção
@@ -133,6 +149,11 @@ def carregar_ativos(conn):
             # Descarta linhas sem nome (violaria o NOT NULL, e não são úteis
             # pra busca de qualquer forma - normalmente são registros "lixo"
             # do próprio dataset de origem, ex: CPF genérico + valor 0.00)
+            # Descarta as linhas de soma (não são servidores)
+            eh_total = chunk["nome"].fillna("").str.match(REGEX_LINHA_TOTAL)
+            total_linhas_total[0] += int(eh_total.sum())
+            chunk = chunk[~eh_total]
+
             antes = len(chunk)
             chunk = chunk[chunk["nome"].notna()]
             descartadas = antes - len(chunk)
@@ -198,6 +219,8 @@ def carregar_ativos(conn):
                 break
 
     print(f"Total final: {total} registros em 'servidores_ativos'.")
+    if total_linhas_total[0] > 0:
+        print(f"Info: {total_linhas_total[0]} linha(s) de TOTAL (soma por carreira/geral) ignorada(s).")
     if total_descartadas[0] > 0:
         print(f"Atenção: {total_descartadas[0]} linha(s) descartada(s) por nome ausente.")
     for col, qtd in total_campo_invalido[0].items():

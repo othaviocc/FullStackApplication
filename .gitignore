@@ -1,2 +1,7 @@
 CARREIRA-012017.TXT
 .backvenv/
+# credenciais (ex: DATABASE_URL do Neon) nunca vao para o repositorio
+.env
+.env.*
+!.env.example
+__pycache__/
