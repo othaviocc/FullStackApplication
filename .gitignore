@@ -5,3 +5,5 @@ CARREIRA-012017.TXT
 .env.*
 !.env.example
 __pycache__/
+.neon
+node_modules/
