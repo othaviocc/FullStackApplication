@@ -35,8 +35,7 @@ DB_CONFIG = {
 
 CARREIRA_CSV = os.getenv("CARREIRA_CSV", "../db/CARREIRA-012017.csv")
 
-# Coloque um número pequeno (ex: 100) pra testar rápido primeiro.
-# Deixe None pra importar o arquivo inteiro.
+
 LIMITE_LINHAS_TESTE = None
 
 CHUNKSIZE = 50_000  # o arquivo tem ~180MB, lemos em pedaços pra não estourar memória
@@ -75,7 +74,7 @@ LIMITE_TAMANHO = {
 
 
 # --------------------------------------------------------------
-# Helpers de limpeza (mesma lógica que você já testou na mão no psql)
+# Helpers de limpeza 
 # --------------------------------------------------------------
 def strip_str(series: pd.Series) -> pd.Series:
     """Remove espaços sobrando e transforma vazio/'nan' em None (NULL no banco)."""
