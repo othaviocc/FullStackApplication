@@ -5,6 +5,7 @@ import psycopg2
 from importar_aposentados import carregar_aposentados
 from importar_dados import carregar_ativos
 
+DATABASE_URL = os.getenv("DATABASE_URL")
 DB_CONFIG = {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": os.getenv("DB_PORT", "5432"),
@@ -12,7 +13,8 @@ DB_CONFIG = {
     "user": os.getenv("DB_USER", "admin_executivo"),
     "password": os.getenv("DB_PASS") or os.getenv("DB_PASSWORD", "senha_segura"),
 }
-DIRETORIO_DADOS = os.getenv("DIRETORIO_DADOS", "/dados")
+DIRETORIO_DADOS = os.getenv("DIRETORIO_DADOS", "/dados" if os.path.isdir("/dados") else "db")
+MAX_REGISTROS = int(os.getenv("MAX_REGISTROS", "0"))
 
 SQL_CATALOGOS = """
 INSERT INTO mapa_orgaos (nome_orgao, sigla)
@@ -72,6 +74,8 @@ GROUP BY nome_cargo;
 def conectar_com_retentativa(tentativas=30, intervalo=2):
     for tentativa in range(1, tentativas + 1):
         try:
+            if DATABASE_URL:
+                return psycopg2.connect(DATABASE_URL)
             return psycopg2.connect(**DB_CONFIG)
         except psycopg2.OperationalError as erro:
             print(f"[Aguardando banco {tentativa}/{tentativas}] {erro}")
@@ -108,7 +112,7 @@ def main():
             arq = localizar_arquivo("CARREIRA_CSV", ["CARREIRA*.txt", "CARREIRA*.csv"])
             if arq:
                 print(f"Arquivo de carreira encontrado: {arq}")
-                carregar_ativos(conn, arq)
+                carregar_ativos(conn, arq, max_registros=MAX_REGISTROS)
 
         if tabela_tem_dados(conn, "aposentados"):
             print("Tabela 'aposentados' já possui registros. Importação ignorada.")
@@ -116,7 +120,7 @@ def main():
             arq = localizar_arquivo("APOSENTADOS_CSV", ["APOSENTADOS*.csv", "APOSENTADOS*.txt"])
             if arq:
                 print(f"Arquivo de aposentados encontrado: {arq}")
-                carregar_aposentados(conn, arq)
+                carregar_aposentados(conn, arq, max_registros=MAX_REGISTROS)
 
         with conn.cursor() as cur:
             print("Atualizando mapa de siglas e catálogos de sugestões...")

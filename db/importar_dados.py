@@ -4,6 +4,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import execute_values
 
+DATABASE_URL = os.getenv("DATABASE_URL")
 DB_CONFIG = {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": os.getenv("DB_PORT", "5432"),
@@ -11,8 +12,9 @@ DB_CONFIG = {
     "user": os.getenv("DB_USER", "admin_executivo"),
     "password": os.getenv("DB_PASS") or os.getenv("DB_PASSWORD", "senha_segura"),
 }
-CARREIRA_CSV_PADRAO = os.getenv("CARREIRA_CSV", "/dados/CARREIRA_082026.txt")
+CARREIRA_CSV_PADRAO = os.getenv("CARREIRA_CSV", "db/CARREIRA_082026.txt")
 CHUNKSIZE = 50_000
+MAX_REGISTROS = int(os.getenv("MAX_REGISTROS", "0"))
 
 NOMES_POR_POSICAO = [
     "nome", "cpf", "codigo_carreira", "descricao_cargo",
@@ -36,13 +38,13 @@ def linhas_antes_do_header(caminho):
 
 
 def strip_str(series):
-    return series.astype(str).str.strip().replace({"": None, "nan": None})
+    return series.astype(str).str.strip().replace({"": None, "nan": None, "None": None})
 
 
 def parse_valor_brl(series):
     def _parse(v):
         v = str(v).strip()
-        if not v or v.lower() == "nan":
+        if not v or v.lower() in {"nan", "none"}:
             return None
         try:
             return float(v.replace(".", "").replace(",", "."))
@@ -51,7 +53,7 @@ def parse_valor_brl(series):
     return series.map(_parse)
 
 
-def carregar_ativos(conn, caminho_csv=None):
+def carregar_ativos(conn, caminho_csv=None, max_registros=MAX_REGISTROS):
     arquivo = caminho_csv or CARREIRA_CSV_PADRAO
     print(f"Lendo {arquivo} em chunks de {CHUNKSIZE} linhas...")
     total = 0
@@ -84,6 +86,12 @@ def carregar_ativos(conn, caminho_csv=None):
                         chunk.loc[invalido, col] = None
 
             rows = list(chunk[COLUNAS_TABELA].itertuples(index=False, name=None))
+            if max_registros > 0:
+                restante = max_registros - total
+                if restante <= 0:
+                    break
+                rows = rows[:restante]
+
             if not rows:
                 continue
 
@@ -113,12 +121,14 @@ def carregar_ativos(conn, caminho_csv=None):
 
             total += len(rows)
             print(f"  -> {total} registros inseridos em 'servidores_ativos'...")
+            if max_registros > 0 and total >= max_registros:
+                break
 
     print(f"Total final: {total} registros em 'servidores_ativos'.")
 
 
 if __name__ == "__main__":
-    c = psycopg2.connect(**DB_CONFIG)
+    c = psycopg2.connect(DATABASE_URL) if DATABASE_URL else psycopg2.connect(**DB_CONFIG)
     try:
         carregar_ativos(c)
     finally:

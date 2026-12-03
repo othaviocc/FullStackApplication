@@ -5,6 +5,7 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import execute_values
 
+DATABASE_URL = os.getenv("DATABASE_URL")
 DB_CONFIG = {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": os.getenv("DB_PORT", "5432"),
@@ -12,8 +13,9 @@ DB_CONFIG = {
     "user": os.getenv("DB_USER", "admin_executivo"),
     "password": os.getenv("DB_PASS") or os.getenv("DB_PASSWORD", "senha_segura"),
 }
-APOSENTADOS_CSV_PADRAO = os.getenv("APOSENTADOS_CSV", "/dados/APOSENTADOS_052026_FULL.csv")
+APOSENTADOS_CSV_PADRAO = os.getenv("APOSENTADOS_CSV", "db/APOSENTADOS_052026_FULL.csv")
 CHUNKSIZE = 50_000
+MAX_REGISTROS = int(os.getenv("MAX_REGISTROS", "0"))
 
 COLUNAS_TABELA = [
     "nome", "cpf", "matricula", "orgao", "orgao_sigla", "cod_uorg", "cargo",
@@ -58,7 +60,7 @@ def parse_valor_brl(series):
     return series.map(_parse)
 
 
-def carregar_aposentados(conn, caminho_csv=None):
+def carregar_aposentados(conn, caminho_csv=None, max_registros=MAX_REGISTROS):
     arquivo = caminho_csv or APOSENTADOS_CSV_PADRAO
     print(f"Lendo {arquivo} em chunks de {CHUNKSIZE} linhas...")
     total = 0
@@ -86,6 +88,12 @@ def carregar_aposentados(conn, caminho_csv=None):
                     chunk.loc[invalido, col] = None
 
             rows = list(chunk[COLUNAS_TABELA].itertuples(index=False, name=None))
+            if max_registros > 0:
+                restante = max_registros - total
+                if restante <= 0:
+                    break
+                rows = rows[:restante]
+
             if not rows:
                 continue
 
@@ -115,12 +123,14 @@ def carregar_aposentados(conn, caminho_csv=None):
 
             total += len(rows)
             print(f"  -> {total} registros inseridos em 'aposentados'...")
+            if max_registros > 0 and total >= max_registros:
+                break
 
     print(f"Total final: {total} registros em 'aposentados'.")
 
 
 if __name__ == "__main__":
-    c = psycopg2.connect(**DB_CONFIG)
+    c = psycopg2.connect(DATABASE_URL) if DATABASE_URL else psycopg2.connect(**DB_CONFIG)
     try:
         carregar_aposentados(c)
     finally:
