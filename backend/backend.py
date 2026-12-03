@@ -10,7 +10,7 @@ Filtros (pelo menos um é obrigatório, todos combináveis):
              Sem nenhum %, procura o texto em qualquer parte do nome.
     cargo    parte do cargo/profissão
     uf       sigla do estado (só existe para servidores ativos)
-    orgao    parte do nome do órgão/instituição
+    orgao    parte do nome do órgão/instituição, ou a sigla (ex: UFPEL)
 
 Paginação:
     page     página, começando em 1 (padrão 1)
@@ -162,8 +162,15 @@ def montar_filtros():
         parametros.append(uf)
 
     if orgao:
-        condicoes.append("orgao ILIKE %s")
-        parametros.append(f"%{escapar_like(orgao)}%")
+        # Aceita parte do nome ("UNIVERSIDADE FEDERAL") ou a sigla ("UFPEL",
+        # "cefet-mg"). As siglas ficam na tabela orgao_siglas, gravadas só
+        # com letras e números em maiúsculas.
+        sigla = re.sub(r"[^A-Z0-9]", "", orgao.upper())
+        condicoes.append(
+            "(orgao ILIKE %s OR orgao IN "
+            "(SELECT os.orgao FROM orgao_siglas os WHERE os.sigla = %s))"
+        )
+        parametros.extend([f"%{escapar_like(orgao)}%", sigla])
 
     return " AND ".join(condicoes), parametros, pagina, limite
 

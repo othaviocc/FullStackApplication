@@ -11,5 +11,6 @@ ENV LANG=pt_BR.UTF-8
 # Se você já criou o volume antes, apague-o (docker compose down -v)
 # para o schema ser recriado.
 COPY init.sql /docker-entrypoint-initdb.d/01-init.sql
+COPY siglas_orgaos.sql /docker-entrypoint-initdb.d/02-siglas_orgaos.sql
 
 EXPOSE 5432

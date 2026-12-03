@@ -113,6 +113,14 @@
   white-space: nowrap;
 }
 
+/* Valores em reais alinhados pela direita, com algarismos de mesma largura,
+   para comparar salarios de cima para baixo na coluna. */
+.tabela .tabela__valor {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .tabela tbody tr:last-child td {
   border-bottom: none;
 }
@@ -200,6 +208,13 @@
 
   .tabela .tabela__nome::before {
     content: none;
+  }
+
+  /* No cartao o valor volta para a esquerda, junto do rotulo. */
+  .tabela .tabela__valor {
+    text-align: left;
+    font-weight: var(--peso-forte);
+    color: var(--texto-forte);
   }
 
   .tabela td[data-rotulo='UF'] {

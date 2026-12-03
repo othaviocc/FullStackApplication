@@ -66,6 +66,7 @@ function TabelaServidores({ registros }) {
             <th scope="col">Nome</th>
             <th scope="col">Cargo</th>
             <th scope="col">Órgão</th>
+            <th scope="col" className="tabela__valor">Remuneração</th>
             <th scope="col">UF</th>
             <th scope="col">Situação</th>
           </tr>
@@ -84,6 +85,9 @@ function TabelaServidores({ registros }) {
               <td className="tabela__nome" data-rotulo="Nome">{servidor.nome}</td>
               <td data-rotulo="Cargo">{servidor.cargo}</td>
               <td data-rotulo="Órgão">{servidor.orgao}</td>
+              <td className="tabela__valor" data-rotulo="Remuneração">
+                {formatarRemuneracao(servidor.remuneracao)}
+              </td>
               <td data-rotulo="UF" title={servidor.uf ? undefined : UF_AUSENTE}>
                 {servidor.uf ?? '—'}
               </td>

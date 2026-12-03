@@ -38,6 +38,7 @@ const VALORES_INICIAIS = {
 const DICAS = {
   similar: 'Use % como curinga. Ex.: %JOAO%SILVA%, MARIA SOUZA% ou ANA%COSTA',
   limite: `Quantidade máxima de nomes retornados (1 a ${LIMITE_MAXIMO}).`,
+  orgao: 'Digite parte do nome ou a sigla. Ex.: UFPEL, UFRGS, IFSUL, INSS',
   combinada: 'Preencha dois ou mais campos para refinar a busca.'
 }
 
@@ -178,7 +179,7 @@ export default function FormularioBusca({ aoBuscar, carregando = false }) {
       case 'orgao':
         rotulo = 'Instituição / órgão'
         controle = (
-          <input {...atributosComuns} type="text" placeholder="Ex.: UNIVERSIDADE FEDERAL" autoComplete="off" />
+          <input {...atributosComuns} type="text" placeholder="Ex.: UNIVERSIDADE FEDERAL ou UFPEL" autoComplete="off" />
         )
         break
       default:
