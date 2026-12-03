@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api-local",
+      "runtimeExecutable": "C:/Users/Dell/AppData/Local/Microsoft/WindowsApps/PythonSoftwareFoundation.Python.3.11_qbz5n2kfra8p0/python.exe",
+      "runtimeArgs": ["-m", "flask", "--app", "backend/backend", "run", "-p", "5000"],
+      "env": { "DATABASE_URL": "postgresql://postgres:estudo123@localhost:5432/servidores_db" },
+      "port": 5000
+    },
+    {
+      "name": "site-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "env": { "VITE_API_URL": "http://localhost:5001/api" },
+      "port": 3000
+    }
+  ]
+}
