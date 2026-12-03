@@ -1,45 +1,63 @@
 import os
-from psycopg2.extensions import connection
-from psycopg2 import pool
-# from dotenv import load_dotenv
+import threading
 
-# Carrega variáveis de ambiente de um arquivo .env - Sem necessidade no momento pois as variáveis são inicializadas no Compose.
-# load_dotenv()
+from dotenv import load_dotenv
+from psycopg2 import OperationalError, pool
 
-# Ajuste com os dados do seu PostgreSQL
+# Carrega variáveis de ambiente de um arquivo .env
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+# Localmente, sem DATABASE_URL, usa as variáveis separadas abaixo.
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_NAME = os.getenv("DB_NAME", "postgres")
 DB_USER = os.getenv("DB_USER", "postgres")
 DB_PASS = os.getenv("DB_PASS", "postgres")
 DB_PORT = os.getenv("DB_PORT", "5432")
 
-db_pool: pool.SimpleConnectionPool | None = None
+_db_pool = None
+_trava = threading.Lock()
 
 
-def criar_pool() -> pool.SimpleConnectionPool | None:
-    # O pool so e criado na primeira requisicao (e recriado se falhar), assim o
-    # backend nao fica sem banco para sempre se subir antes do Postgres.
-    global db_pool
+def _obter_pool():
+    global _db_pool
+    if _db_pool is None:
+        with _trava:
+            if _db_pool is None:
+                if DATABASE_URL:
+                    parametros = {"dsn": DATABASE_URL}
+                else:
+                    parametros = {
+                        "host": DB_HOST,
+                        "database": DB_NAME,
+                        "user": DB_USER,
+                        "password": DB_PASS,
+                        "port": DB_PORT,
+                    }
+                try:
+                    _db_pool = pool.ThreadedConnectionPool(
+                        1, 10, connect_timeout=10, **parametros
+                    )
+                except OperationalError as e:
+                    print("Erro ao conectar ao banco de dados:", e)
+    return _db_pool
+
+
+def get_db_connection():
+    db_pool = _obter_pool()
     if db_pool is None:
-        try:
-            db_pool = pool.SimpleConnectionPool(
-                1, 20,
-                host=DB_HOST,
-                database=DB_NAME,
-                user=DB_USER,
-                password=DB_PASS,
-                port=DB_PORT
-            )
-        except Exception as e:
-            print("Erro ao conectar ao banco de dados:", e)
-    return db_pool
+        return None
+    try:
+        conn = db_pool.getconn()
+    except pool.PoolError:
+        return None
+    if conn.closed:
+        db_pool.putconn(conn, close=True)
+        conn = db_pool.getconn()
+    return conn
 
 
-def get_db_connection() -> connection | None:
-    if criar_pool():
-        return db_pool.getconn()
-    return None
-
-def release_db_connection(conn) -> None:
-    if db_pool and conn:
-        db_pool.putconn(conn)
+def release_db_connection(conn):
+    if _db_pool and conn:
+        _db_pool.putconn(conn, close=bool(conn.closed))

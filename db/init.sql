@@ -1,12 +1,13 @@
--- ============================================================
--- Schema: Gestão de Pessoas do Executivo Federal
--- ============================================================
-
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
--- ------------------------------------------------------------
--- Tabela: servidores_ativos (dataset CARREIRA-012017.csv)
--- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION f_unaccent(text)
+  RETURNS text
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS
+$func$
+  SELECT public.unaccent('public.unaccent', $1)
+$func$;
+
 CREATE TABLE IF NOT EXISTS servidores_ativos (
     id                  SERIAL PRIMARY KEY,
     nome                VARCHAR(255) NOT NULL,
@@ -19,17 +20,6 @@ CREATE TABLE IF NOT EXISTS servidores_ativos (
     valor_remuneracao   NUMERIC(12, 2)
 );
 
-CREATE INDEX IF NOT EXISTS idx_ativos_cargo ON servidores_ativos (descricao_cargo);
-CREATE INDEX IF NOT EXISTS idx_ativos_orgao ON servidores_ativos (orgao_atuacao);
-CREATE INDEX IF NOT EXISTS idx_ativos_uf ON servidores_ativos (uf);
-CREATE INDEX IF NOT EXISTS idx_ativos_nome_trgm
-    ON servidores_ativos USING GIN (nome gin_trgm_ops);
-
--- ------------------------------------------------------------
--- Tabela: aposentados (dataset APOSENTADOS_082026.csv)
--- CSV original sem cabeçalho; UF não existe nesse dataset.
-
--- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS aposentados (
     id                      SERIAL PRIMARY KEY,
     nome                    VARCHAR(255) NOT NULL,
@@ -52,37 +42,54 @@ CREATE TABLE IF NOT EXISTS aposentados (
     valor_remuneracao       NUMERIC(12, 2)
 );
 
-CREATE INDEX IF NOT EXISTS idx_aposentados_cargo ON aposentados (cargo);
-CREATE INDEX IF NOT EXISTS idx_aposentados_orgao ON aposentados (orgao);
-CREATE INDEX IF NOT EXISTS idx_aposentados_nome_trgm
-    ON aposentados USING GIN (nome gin_trgm_ops);
+CREATE TABLE IF NOT EXISTS mapa_orgaos (
+    nome_orgao  VARCHAR(255) PRIMARY KEY,
+    sigla       VARCHAR(30) NOT NULL
+);
 
+CREATE TABLE IF NOT EXISTS catalogo_orgaos (
+    nome_orgao  VARCHAR(255) PRIMARY KEY,
+    sigla       VARCHAR(30),
+    total       INTEGER NOT NULL DEFAULT 0
+);
 
--- Exemplos de busca que os índices aceleram:
--- SELECT * FROM servidores_ativos WHERE descricao_cargo = 'ANALISTA...';
+CREATE TABLE IF NOT EXISTS catalogo_cargos (
+    nome_cargo  VARCHAR(255) PRIMARY KEY,
+    total       INTEGER NOT NULL DEFAULT 0
+);
 
-
-
--- ------------------------------------------------------------
--- View unificada consumida pela API (/api/servidores)
--- ------------------------------------------------------------
 CREATE OR REPLACE VIEW servidores AS
     SELECT
-        id,
-        nome,
-        descricao_cargo AS cargo,
-        orgao_atuacao    AS orgao,
-        uf,
+        a.id,
+        a.nome,
+        a.descricao_cargo AS cargo,
+        a.orgao_atuacao   AS orgao,
+        m.sigla           AS orgao_sigla,
+        a.uf,
         'ATIVO'::VARCHAR(15) AS situacao,
-        valor_remuneracao   AS remuneracao
-    FROM servidores_ativos
+        a.valor_remuneracao  AS remuneracao
+    FROM servidores_ativos a
+    LEFT JOIN mapa_orgaos m ON UPPER(TRIM(a.orgao_atuacao)) = m.nome_orgao
     UNION ALL
     SELECT
-        id,
-        nome,
-        cargo,
-        orgao,
-        NULL::VARCHAR(2) AS uf,  -- dataset de aposentados não possui UF
+        p.id,
+        p.nome,
+        p.cargo,
+        p.orgao,
+        COALESCE(NULLIF(TRIM(p.orgao_sigla), ''), m.sigla) AS orgao_sigla,
+        NULL::VARCHAR(2) AS uf,
         'APOSENTADO'::VARCHAR(15) AS situacao,
-        valor_remuneracao AS remuneracao
-    FROM aposentados;
+        p.valor_remuneracao AS remuneracao
+    FROM aposentados p
+    LEFT JOIN mapa_orgaos m ON UPPER(TRIM(p.orgao)) = m.nome_orgao;
+
+CREATE INDEX IF NOT EXISTS idx_ativos_uf ON servidores_ativos (uf);
+CREATE INDEX IF NOT EXISTS idx_ativos_orgao_upper ON servidores_ativos (UPPER(TRIM(orgao_atuacao)));
+CREATE INDEX IF NOT EXISTS idx_ativos_nome_unaccent_trgm ON servidores_ativos USING GIN (f_unaccent(nome) gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_ativos_cargo_unaccent_trgm ON servidores_ativos USING GIN (f_unaccent(descricao_cargo) gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_ativos_orgao_unaccent_trgm ON servidores_ativos USING GIN (f_unaccent(orgao_atuacao) gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS idx_aposentados_orgao_upper ON aposentados (UPPER(TRIM(orgao)));
+CREATE INDEX IF NOT EXISTS idx_aposentados_nome_unaccent_trgm ON aposentados USING GIN (f_unaccent(nome) gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_aposentados_cargo_unaccent_trgm ON aposentados USING GIN (f_unaccent(cargo) gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_aposentados_orgao_unaccent_trgm ON aposentados USING GIN (f_unaccent(orgao) gin_trgm_ops);

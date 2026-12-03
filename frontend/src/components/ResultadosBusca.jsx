@@ -1,11 +1,4 @@
-/*
- * Exibe o estado atual da busca: carregando, erro, sem resultados, um unico
- * registro (ficha detalhada, como pede o enunciado) ou lista de registros.
- *
- * Com varios resultados, a tabela vem acompanhada da barra de paginacao.
- */
-
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AvisoErro from './AvisoErro.jsx'
 import Paginacao from './Paginacao.jsx'
 import './ResultadosBusca.css'
@@ -21,7 +14,6 @@ function formatarRemuneracao(valor) {
   return Number.isFinite(numero) ? formatadorMoeda.format(numero) : '—'
 }
 
-/* A base de aposentados nao traz UF; explicar evita parecer dado faltando. */
 const UF_AUSENTE = 'A base de aposentados não informa a UF'
 
 function SeloSituacao({ situacao }) {
@@ -31,19 +23,55 @@ function SeloSituacao({ situacao }) {
   return <span className={`selo ${classe}`}>{rotulo}</span>
 }
 
-function FichaServidor({ servidor }) {
+function OrgaoComSigla({ orgao, sigla }) {
+  if (!orgao && !sigla) return '—'
+  return (
+    <span className="orgao-celula">
+      {sigla && <span className="selo selo--sigla">{sigla}</span>}
+      <span>{orgao || sigla}</span>
+    </span>
+  )
+}
+
+function FichaServidor({ servidor, aoFechar }) {
+  const [copiado, setCopiado] = useState(false)
+
   const linhas = [
     ['Cargo', servidor.cargo],
-    ['Órgão', servidor.orgao],
+    [
+      'Órgão',
+      servidor.orgao_sigla ? `${servidor.orgao_sigla} — ${servidor.orgao}` : servidor.orgao
+    ],
     ['UF', servidor.uf ?? (servidor.situacao === 'APOSENTADO' ? 'Não informada' : null)],
     ['Remuneração', formatarRemuneracao(servidor.remuneracao)]
   ]
+
+  function copiarDados() {
+    const texto = [
+      `Nome: ${servidor.nome}`,
+      `Situação: ${servidor.situacao}`,
+      ...linhas.map(([r, v]) => `${r}: ${v || '—'}`)
+    ].join('\n')
+    navigator.clipboard?.writeText(texto)
+    setCopiado(true)
+    setTimeout(() => setCopiado(false), 2000)
+  }
 
   return (
     <article className="ficha anima-surgir">
       <header className="ficha__cabecalho">
         <h3 className="ficha__nome">{servidor.nome}</h3>
         <SeloSituacao situacao={servidor.situacao} />
+        <div className="ficha__acoes">
+          <button type="button" className="atalho-chip" onClick={copiarDados}>
+            {copiado ? 'Copiado!' : 'Copiar ficha'}
+          </button>
+          {aoFechar && (
+            <button type="button" className="atalho-chip" onClick={aoFechar}>
+              Fechar
+            </button>
+          )}
+        </div>
       </header>
       <dl className="ficha__dados">
         {linhas.map(([rotulo, valor]) => (
@@ -57,7 +85,7 @@ function FichaServidor({ servidor }) {
   )
 }
 
-function TabelaServidores({ registros }) {
+function TabelaServidores({ registros, selecionado, aoSelecionar }) {
   return (
     <div className="tabela-rolagem">
       <table className="tabela">
@@ -67,31 +95,38 @@ function TabelaServidores({ registros }) {
             <th scope="col">Cargo</th>
             <th scope="col">Órgão</th>
             <th scope="col">UF</th>
+            <th scope="col">Remuneração</th>
             <th scope="col">Situação</th>
           </tr>
         </thead>
         <tbody>
-          {registros.map((servidor, indice) => (
-            /* Cada linha entra um pouco depois da anterior. Como a chave
-               muda ao trocar de pagina, a nova pagina tambem anima. */
-            <tr
-              key={servidor.chave ?? indice}
-              className="anima-surgir"
-              style={{ '--atraso': `${indice * 30}ms` }}
-            >
-              {/* data-rotulo vira o titulo de cada campo no layout de cards
-                  do celular, onde o cabecalho da tabela fica escondido. */}
-              <td className="tabela__nome" data-rotulo="Nome">{servidor.nome}</td>
-              <td data-rotulo="Cargo">{servidor.cargo}</td>
-              <td data-rotulo="Órgão">{servidor.orgao}</td>
-              <td data-rotulo="UF" title={servidor.uf ? undefined : UF_AUSENTE}>
-                {servidor.uf ?? '—'}
-              </td>
-              <td data-rotulo="Situação">
-                <SeloSituacao situacao={servidor.situacao} />
-              </td>
-            </tr>
-          ))}
+          {registros.map((servidor, indice) => {
+            const ativo = selecionado?.chave === servidor.chave
+            return (
+              <tr
+                key={servidor.chave ?? indice}
+                className={`anima-surgir tabela__linha-clicavel${ativo ? ' tabela__linha--ativa' : ''}`}
+                style={{ '--atraso': `${indice * 25}ms` }}
+                onClick={() => aoSelecionar(ativo ? null : servidor)}
+                title="Clique para abrir a ficha detalhada"
+              >
+                <td className="tabela__nome" data-rotulo="Nome">{servidor.nome}</td>
+                <td data-rotulo="Cargo">{servidor.cargo}</td>
+                <td data-rotulo="Órgão">
+                  <OrgaoComSigla orgao={servidor.orgao} sigla={servidor.orgao_sigla} />
+                </td>
+                <td data-rotulo="UF" title={servidor.uf ? undefined : UF_AUSENTE}>
+                  {servidor.uf ?? '—'}
+                </td>
+                <td data-rotulo="Remuneração" className="tabela__moeda">
+                  {formatarRemuneracao(servidor.remuneracao)}
+                </td>
+                <td data-rotulo="Situação">
+                  <SeloSituacao situacao={servidor.situacao} />
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
@@ -106,6 +141,11 @@ export default function ResultadosBusca({
   aoMudarPagina
 }) {
   const secaoRef = useRef(null)
+  const [selecionado, setSelecionado] = useState(null)
+
+  useEffect(() => {
+    setSelecionado(null)
+  }, [dados])
 
   if (status === 'ocioso') return null
 
@@ -113,7 +153,6 @@ export default function ResultadosBusca({
   const temDados = registros.length > 0
   const carregando = status === 'carregando'
 
-  /* Primeira carga de uma busca: ainda nao ha nada para mostrar. */
   if (carregando && !temDados) {
     return (
       <section className="resultados resultados--carregando" aria-live="polite" aria-busy="true">
@@ -123,8 +162,6 @@ export default function ResultadosBusca({
     )
   }
 
-  /* A API pode responder 404 para "nome nao encontrado": para o usuario
-     isso e uma busca sem resultados, nao uma falha. */
   const semResultados = status === 'erro' && erro?.status === 404
   const falhou = status === 'erro' && !semResultados
 
@@ -146,8 +183,6 @@ export default function ResultadosBusca({
 
   const total = dados.total ?? registros.length
 
-  /* Quem clica em "Proxima" esta no fim da tabela; levar a tela ao inicio
-     dos resultados mostra o indicador de carregamento e o primeiro item. */
   function mudarPagina(pagina) {
     secaoRef.current?.scrollIntoView({ block: 'start' })
     aoMudarPagina(pagina)
@@ -158,7 +193,9 @@ export default function ResultadosBusca({
       <header className="resultados__cabecalho">
         <h2>Resultados</h2>
         <span className="resultados__total">
-          {total === 1 ? '1 registro encontrado' : `${total.toLocaleString('pt-BR')} registros encontrados`}
+          {total === 1
+            ? '1 registro encontrado'
+            : `${total.toLocaleString('pt-BR')} registros encontrados · clique em uma linha para ver a ficha`}
         </span>
       </header>
 
@@ -166,8 +203,10 @@ export default function ResultadosBusca({
         <AvisoErro erro={erro} aoTentarNovamente={aoTentarNovamente} compacto />
       )}
 
-      {/* Ao trocar de pagina a anterior continua visivel, esmaecida, ate a
-          nova chegar: a tela nao "pisca" e o usuario nao perde a posicao. */}
+      {selecionado && total > 1 && (
+        <FichaServidor servidor={selecionado} aoFechar={() => setSelecionado(null)} />
+      )}
+
       <div className={`resultados__corpo${carregando ? ' resultados__corpo--carregando' : ''}`}>
         {carregando && (
           <div className="resultados__sobreposicao">
@@ -179,7 +218,11 @@ export default function ResultadosBusca({
         {total === 1 ? (
           <FichaServidor servidor={registros[0]} />
         ) : (
-          <TabelaServidores registros={registros} />
+          <TabelaServidores
+            registros={registros}
+            selecionado={selecionado}
+            aoSelecionar={setSelecionado}
+          />
         )}
       </div>
 

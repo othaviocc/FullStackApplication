@@ -13,8 +13,6 @@ services:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
-    # So fica "healthy" quando o Postgres ja aceita conexoes; o backend e o
-    # importador esperam por isso antes de subir.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U admin_executivo -d servidores_db"]
       interval: 5s
@@ -23,21 +21,23 @@ services:
     networks:
       - rede_app
 
-  # Popula o banco com os CSVs na primeira subida e encerra. Nas proximas,
-  # ve que as tabelas ja tem dados e nao importa de novo.
+  # Popula o banco na primeira subida e encerra (exit 0).
+  # Nas proximas subidas, detecta que as tabelas ja tem dados e encerra sem reimportar.
   importador:
     build:
-      context: .
-      dockerfile: limpeza_dados/Dockerfile
+      context: ./db
+      dockerfile: Dockerfile.importador
     container_name: importador
+    restart: "no"
     environment:
       - DB_HOST=db-server
       - DB_PORT=5432
       - DB_USER=admin_executivo
       - DB_PASS=senha_segura
       - DB_NAME=servidores_db
-      - APOSENTADOS_CSV=/dados/APOSENTADOS_082026.csv
-      - CARREIRA_CSV=/dados/CARREIRA-012017.csv
+      - DIRETORIO_DADOS=/dados
+    volumes:
+      - ./db:/dados:ro
     depends_on:
       db-server:
         condition: service_healthy
@@ -51,20 +51,31 @@ services:
     container_name: backend-api
     restart: always
     environment:
+      - PORT=5000
       - DB_HOST=db-server
       - DB_PORT=5432
       - DB_USER=admin_executivo
       - DB_PASS=senha_segura
       - DB_NAME=servidores_db
+      - WEB_CONCURRENCY=4
     ports:
       - "5000:5000"
     depends_on:
       db-server:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks:
       - rede_app
-    # O comando do Gunicorn será executado dentro do Dockerfile do backend,
-    # garantindo o uso de Python + Flask + WSGI Gunicorn no contêiner.
 
   frontend:
     build:
@@ -73,14 +84,15 @@ services:
     container_name: frontend-web
     restart: always
     ports:
-      - "3000:3000" # Ajuste a porta externa dependendo do framework escolhido pela equipe 
+      - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - rede_app
 
 volumes:
-  db_data: # Volume persistente para não perder a importação dos dados do Portal Brasileiro de Dados Abertos se o contêiner for reiniciado[cite: 1].
+  db_data:
 
 networks:
   rede_app:

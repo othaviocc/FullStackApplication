@@ -278,3 +278,35 @@
   }
 }
 
+
+.orgao-celula {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+.selo--sigla {
+  color: var(--cor-primaria-500);
+  background-color: var(--cor-primaria-100);
+}
+
+.tabela__linha-clicavel {
+  cursor: pointer;
+}
+
+.tabela__linha--ativa {
+  background-color: var(--cor-primaria-100);
+  box-shadow: inset 3px 0 0 var(--cor-primaria-500);
+}
+
+.tabela__moeda {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha__acoes {
+  display: flex;
+  gap: var(--espaco-2);
+  margin-left: auto;
+}

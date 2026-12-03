@@ -1,2 +1,6 @@
 CARREIRA-012017.TXT
 .backvenv/
+.env
+.env.*
+!.env.example
+__pycache__/
