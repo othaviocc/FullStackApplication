@@ -14,7 +14,7 @@ O site e a API rodam no [Render](https://render.com), no plano gratuito. A API d
 
 ## Sobre o projeto
 
-O sistema permite consultar registros de servidores públicos federais por **nome (exato ou por similaridade)**, **cargo/profissão**, **estado (UF)** e **instituição/órgão** (pelo nome ou pela sigla, como UFPEL), com combinação de filtros, paginação e a remuneração de cada servidor.
+O sistema permite consultar registros de servidores públicos federais por **nome (exato ou por similaridade)**, **cargo/profissão**, **estado (UF)** e **instituição/órgão** (pelo nome ou pela sigla, como FURG), com combinação de filtros, paginação e a remuneração de cada servidor.
 
 Base de dados atual:
 - **Servidores ativos:** `CARREIRA_082026.txt` (agosto de 2026), com 1.092.160 registros
@@ -53,7 +53,7 @@ Os arquivos vêm de [repositorio.dados.gov.br/segrt](https://repositorio.dados.g
 ├── frontend/           site React/Vite
 ├── db/
 │   ├── init.sql            tabelas, índices e a view "servidores"
-│   ├── siglas_orgaos.sql   siglas dos órgãos (UFPEL, UFRGS, INSS...)
+│   ├── siglas_orgaos.sql   siglas dos órgãos (FURG, UFRGS, INSS...)
 │   └── Dockerfile          imagem do PostgreSQL local
 ├── limpeza_dados/      scripts de importação dos arquivos do governo
 ├── docs/               relatório do deploy
@@ -70,7 +70,7 @@ Os arquivos vêm de [repositorio.dados.gov.br/segrt](https://repositorio.dados.g
 | `similar` | parte do nome; `%` funciona como curinga (ex.: `JOAO%SILVA`) |
 | `cargo` | parte do cargo |
 | `uf` | sigla do estado (só ativos têm UF) |
-| `orgao` | parte do nome do órgão ou a sigla (ex.: `UFPEL`, `cefet-mg`) |
+| `orgao` | parte do nome do órgão ou a sigla (ex.: `FURG`, `cefet-mg`) |
 | `page` | página, a partir de 1 (padrão 1) |
 | `limit` | registros por página, de 1 a 100 (padrão 20) |
 
@@ -78,7 +78,7 @@ Resposta: `{"dados": [...], "total": N, "pagina": P, "limite": L}`. Cada registr
 
 Erros em `{"erro": "mensagem"}`: **400** filtro inválido ou ausente, **413** `limit` acima de 100, **422** caracteres não permitidos, **503** banco indisponível.
 
-Exemplo: https://servidores-api-matheus.onrender.com/api/servidores?orgao=UFPEL&cargo=professor&limit=5
+Exemplo: https://servidores-api-matheus.onrender.com/api/servidores?orgao=FURG&cargo=professor&limit=5
 
 ## Variáveis de ambiente
 
