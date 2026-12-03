@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buscarServidores, ErroApi, ITENS_POR_PAGINA } from '../api/client.js'
+import { buscarServidores, ErroApi, ITENS_POR_PAGINA, ORDEM_PADRAO } from '../api/client.js'
 
 const ESTADO_INICIAL = {
   status: 'ocioso', // ocioso | carregando | sucesso | erro
@@ -28,6 +28,11 @@ export function useBuscaServidores() {
   const [estado, setEstado] = useState(ESTADO_INICIAL)
   const [paginaLocal, setPaginaLocal] = useState(1)
   const controladorAtual = useRef(null)
+
+  /* A ordem escolhida vale para as proximas buscas tambem. O ref deixa o
+     buscar() ler o valor atual sem precisar ser recriado. */
+  const [ordem, setOrdem] = useState(ORDEM_PADRAO)
+  const ordemRef = useRef(ORDEM_PADRAO)
 
   const buscar = useCallback(async (filtros, { pagina = 1 } = {}) => {
     controladorAtual.current?.abort()
@@ -51,7 +56,7 @@ export function useBuscaServidores() {
     }))
 
     try {
-      const dados = await buscarServidores(filtrosApi, {
+      const dados = await buscarServidores({ ...filtrosApi, ordem: ordemRef.current }, {
         pagina,
         limite,
         sinal: controlador.signal
@@ -128,6 +133,18 @@ export function useBuscaServidores() {
     [estado.filtros, dadosVisiveis, paginacaoLocal, buscar]
   )
 
+  /* Trocar a ordem refaz a mesma busca a partir da pagina 1. Como o objeto de
+     filtros e o mesmo, a tabela atual fica na tela ate a nova chegar. */
+  const ordenar = useCallback(
+    (novaOrdem) => {
+      if (novaOrdem === ordemRef.current) return
+      ordemRef.current = novaOrdem
+      setOrdem(novaOrdem)
+      if (estado.filtros) buscar(estado.filtros, { pagina: 1 })
+    },
+    [estado.filtros, buscar]
+  )
+
   /* Repete exatamente a ultima requisicao, inclusive a pagina. */
   const tentarNovamente = useCallback(() => {
     if (!estado.filtros) return
@@ -138,6 +155,8 @@ export function useBuscaServidores() {
     ...estado,
     dados: dadosVisiveis,
     carregando: estado.status === 'carregando',
+    ordem,
+    ordenar,
     buscar,
     irParaPagina,
     tentarNovamente,

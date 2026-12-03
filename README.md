@@ -18,7 +18,7 @@ O sistema permite consultar registros de servidores públicos federais por **nom
 
 Base de dados atual:
 - **Servidores ativos:** `CARREIRA_082026.txt` (agosto de 2026), com 1.092.160 registros
-- **Aposentados:** `APOSENTADOS_082026.csv`
+- **Aposentados:** `APOSENTADOS_052026_FULL.csv` (base completa de maio de 2026, 412.354 registros) somado a `APOSENTADOS_082026.csv` (722 aposentadorias de julho de 2026), num total de 413.076
 
 Os arquivos vêm de [repositorio.dados.gov.br/segrt](https://repositorio.dados.gov.br/segrt/) e não ficam no git, por causa do tamanho.
 
@@ -104,10 +104,11 @@ Pré-requisitos: Python 3.11+, Node 20+ e um PostgreSQL (local ou no Neon).
 psql "<sua conexão>" -f db/init.sql
 cd limpeza_dados
 python importar_dados.py          # lê ../db/CARREIRA_082026.txt
-python importar_aposentados.py    # lê ../db/APOSENTADOS_082026.csv
+python importar_aposentados.py    # lê ../db/APOSENTADOS_052026_FULL.csv
+APOSENTADOS_CSV=../db/APOSENTADOS_082026.csv python importar_aposentados.py   # aposentadorias mais recentes
 psql "<sua conexão>" -f ../db/siglas_orgaos.sql
 ```
-Antes de reimportar, esvazie a tabela (`TRUNCATE servidores_ativos;`) para não duplicar registros.
+Antes de reimportar, esvazie a tabela (`TRUNCATE servidores_ativos;` ou `TRUNCATE aposentados;`) para não duplicar registros. O `importar_aposentados.py` aceita `DATABASE_URL`; para cargas grandes no Neon, use a conexão direta (sem `-pooler`).
 
 **2. API** (porta 5000, a que o proxy do Vite espera)
 ```

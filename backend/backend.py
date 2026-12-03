@@ -2,7 +2,7 @@
 API de consulta de servidores públicos do Executivo Federal.
 
 Rota principal:
-    GET /api/servidores?nome=&similar=&cargo=&uf=&orgao=&page=1&limit=20
+    GET /api/servidores?nome=&similar=&cargo=&uf=&orgao=&ordem=nome&page=1&limit=20
 
 Filtros (pelo menos um é obrigatório, todos combináveis):
     nome     nome exato (sem diferenciar maiúsculas/minúsculas)
@@ -11,6 +11,10 @@ Filtros (pelo menos um é obrigatório, todos combináveis):
     cargo    parte do cargo/profissão
     uf       sigla do estado (só existe para servidores ativos)
     orgao    parte do nome do órgão/instituição, ou a sigla (ex: UFPEL)
+
+Ordenação:
+    ordem    nome (padrão, A-Z), nome_desc (Z-A), remuneracao_desc (maior
+             primeiro) ou remuneracao (menor primeiro)
 
 Paginação:
     page     página, começando em 1 (padrão 1)
@@ -62,6 +66,16 @@ UFS_VALIDAS = {
     "RS", "RO", "RR", "SC", "SP", "SE", "TO",
 }
 
+# Valor aceito em ?ordem= -> ORDER BY. O SQL vem só deste dicionário, nunca
+# do texto enviado pelo usuário. Registros sem remuneração ficam no fim.
+ORDENACOES = {
+    "nome": "nome ASC, situacao, id",
+    "nome_desc": "nome DESC, situacao, id",
+    "remuneracao_desc": "remuneracao DESC NULLS LAST, nome, id",
+    "remuneracao": "remuneracao ASC NULLS LAST, nome, id",
+}
+ORDEM_PADRAO = "nome"
+
 # Letras (com acento), números, espaço e pontuação comum em nomes de cargos e
 # órgãos. O % é liberado só no filtro "similar", onde funciona como curinga.
 CARACTERES_PERMITIDOS = re.compile(r"^[\w\sÀ-ÿ.,'()/&ºª-]+$")
@@ -111,7 +125,7 @@ def ler_inteiro(nome_parametro, padrao):
 
 
 def montar_filtros():
-    """Lê e valida a query string. Devolve (where_sql, parametros, pagina, limite)."""
+    """Lê e valida a query string. Devolve (where_sql, parametros, ordem_sql, pagina, limite)."""
     nome = ler_texto("nome")
     similar = ler_texto("similar", CARACTERES_PERMITIDOS_SIMILAR)
     cargo = ler_texto("cargo")
@@ -123,6 +137,12 @@ def montar_filtros():
 
     if not any([nome, similar, cargo, uf, orgao]):
         raise ErroValidacao("Informe pelo menos um critério de busca.")
+
+    ordem = request.args.get("ordem", "").strip().lower() or ORDEM_PADRAO
+    if ordem not in ORDENACOES:
+        raise ErroValidacao(
+            f"Ordem inválida: {ordem}. Use uma destas: {', '.join(ORDENACOES)}."
+        )
 
     pagina = ler_inteiro("page", 1)
     if pagina < 1:
@@ -172,7 +192,7 @@ def montar_filtros():
         )
         parametros.extend([f"%{escapar_like(orgao)}%", sigla])
 
-    return " AND ".join(condicoes), parametros, pagina, limite
+    return " AND ".join(condicoes), parametros, ORDENACOES[ordem], pagina, limite
 
 
 def para_json(linha):
@@ -196,7 +216,7 @@ def index():
 @app.route("/api/servidores", methods=["GET"])
 def buscar_servidores():
     try:
-        where_sql, parametros, pagina, limite = montar_filtros()
+        where_sql, parametros, ordem_sql, pagina, limite = montar_filtros()
     except ErroValidacao as erro:
         return resposta_erro(erro.mensagem, erro.status)
 
@@ -216,7 +236,7 @@ def buscar_servidores():
                     SELECT id, nome, cargo, orgao, uf, situacao, remuneracao
                     FROM servidores
                     WHERE {where_sql}
-                    ORDER BY nome, situacao, id
+                    ORDER BY {ordem_sql}
                     LIMIT %s OFFSET %s
                     """,
                     parametros + [limite, (pagina - 1) * limite],

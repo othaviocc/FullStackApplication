@@ -6,6 +6,7 @@
  */
 
 import { useRef } from 'react'
+import { ORDENACOES } from '../api/client.js'
 import AvisoErro from './AvisoErro.jsx'
 import Paginacao from './Paginacao.jsx'
 import './ResultadosBusca.css'
@@ -102,12 +103,34 @@ function TabelaServidores({ registros }) {
   )
 }
 
+function SeletorOrdem({ ordem, aoOrdenar, desabilitado }) {
+  return (
+    <label className="ordenacao">
+      <span className="ordenacao__rotulo">Ordenar por</span>
+      <select
+        className="ordenacao__select"
+        value={ordem}
+        onChange={(evento) => aoOrdenar(evento.target.value)}
+        disabled={desabilitado}
+      >
+        {ORDENACOES.map((opcao) => (
+          <option key={opcao.valor} value={opcao.valor}>
+            {opcao.rotulo}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 export default function ResultadosBusca({
   status,
   dados,
   erro,
   aoTentarNovamente,
-  aoMudarPagina
+  aoMudarPagina,
+  ordem,
+  aoOrdenar
 }) {
   const secaoRef = useRef(null)
 
@@ -161,9 +184,14 @@ export default function ResultadosBusca({
     <section ref={secaoRef} className="resultados anima-surgir" aria-live="polite" aria-busy={carregando}>
       <header className="resultados__cabecalho">
         <h2>Resultados</h2>
-        <span className="resultados__total">
-          {total === 1 ? '1 registro encontrado' : `${total.toLocaleString('pt-BR')} registros encontrados`}
-        </span>
+        <div className="resultados__info">
+          <span className="resultados__total">
+            {total === 1 ? '1 registro encontrado' : `${total.toLocaleString('pt-BR')} registros encontrados`}
+          </span>
+          {total > 1 && aoOrdenar && (
+            <SeletorOrdem ordem={ordem} aoOrdenar={aoOrdenar} desabilitado={carregando} />
+          )}
+        </div>
       </header>
 
       {falhou && (

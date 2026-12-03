@@ -27,6 +27,15 @@ export const UFS_VALIDAS = [
 
 const TEMPO_LIMITE_MS = 15000
 
+/* Opcoes de ordenacao aceitas pela API em ?ordem=. */
+export const ORDENACOES = [
+  { valor: 'nome', rotulo: 'Nome (A–Z)' },
+  { valor: 'nome_desc', rotulo: 'Nome (Z–A)' },
+  { valor: 'remuneracao_desc', rotulo: 'Maior remuneração' },
+  { valor: 'remuneracao', rotulo: 'Menor remuneração' }
+]
+export const ORDEM_PADRAO = 'nome'
+
 /* --------------------------------------------------------------------------
  * Erro da aplicacao
  * ----------------------------------------------------------------------- */
@@ -137,6 +146,10 @@ function montarQuery(filtros, pagina, limite) {
     if (valor && String(valor).trim() !== '') {
       parametros.set(campo, String(valor).trim())
     }
+  }
+
+  if (filtros.ordem && filtros.ordem !== ORDEM_PADRAO) {
+    parametros.set('ordem', filtros.ordem)
   }
 
   parametros.set('page', String(pagina))
@@ -276,6 +289,27 @@ function padraoSimilaridadeParaRegex(padrao) {
   return new RegExp(`^${escapado}$`, 'i')
 }
 
+/* Mesma regra do ORDER BY da API: sem remuneracao vai para o fim. */
+function ordenarNoMock(registros, ordem = ORDEM_PADRAO) {
+  const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')
+  const valor = (r) => r.remuneracao ?? r.valor_remuneracao
+  const porValor = (sinal) => (a, b) => {
+    const va = valor(a)
+    const vb = valor(b)
+    if (va == null && vb == null) return porNome(a, b)
+    if (va == null) return 1
+    if (vb == null) return -1
+    return sinal * (va - vb) || porNome(a, b)
+  }
+  const comparadores = {
+    nome: porNome,
+    nome_desc: (a, b) => porNome(b, a),
+    remuneracao: porValor(1),
+    remuneracao_desc: porValor(-1)
+  }
+  return [...registros].sort(comparadores[ordem] ?? porNome)
+}
+
 async function buscarNoMock(filtros, pagina, limite) {
   /* Atraso artificial para que os estados de carregamento sejam visiveis
      durante o desenvolvimento. */
@@ -311,6 +345,8 @@ async function buscarNoMock(filtros, pagina, limite) {
       r.orgao.toLowerCase().includes(alvo)
     )
   }
+
+  resultado = ordenarNoMock(resultado, filtros.ordem)
 
   const total = resultado.length
   const inicio = (pagina - 1) * limite

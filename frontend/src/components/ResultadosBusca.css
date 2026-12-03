@@ -26,6 +26,48 @@
   color: var(--texto-suave);
 }
 
+.resultados__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-3);
+}
+
+/* ---- Ordenacao ---------------------------------------------------------- */
+
+.ordenacao {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  font-size: var(--texto-sm);
+  color: var(--texto-suave);
+}
+
+.ordenacao__select {
+  width: auto;
+  min-width: 11rem;
+  padding: var(--espaco-1) var(--espaco-3);
+  font-size: var(--texto-sm);
+  color: var(--texto-forte);
+  background-color: var(--fundo-superficie);
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-md);
+  cursor: pointer;
+  transition: border-color var(--transicao-rapida),
+    box-shadow var(--transicao-rapida);
+}
+
+.ordenacao__select:focus {
+  outline: none;
+  border-color: var(--cor-primaria-500);
+  box-shadow: 0 0 0 3px var(--cor-primaria-100);
+}
+
+.ordenacao__select:disabled {
+  background-color: var(--fundo-sutil);
+  cursor: not-allowed;
+}
+
 /* ---- Estados ----------------------------------------------------------- */
 
 .resultados--carregando,

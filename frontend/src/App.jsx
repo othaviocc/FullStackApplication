@@ -5,8 +5,9 @@ import ResultadosBusca from './components/ResultadosBusca.jsx'
 import { useBuscaServidores } from './hooks/useBuscaServidores.js'
 
 export default function App() {
-  const { status, dados, erro, carregando, buscar, irParaPagina, tentarNovamente } =
-    useBuscaServidores()
+  const {
+    status, dados, erro, carregando, ordem, ordenar, buscar, irParaPagina, tentarNovamente
+  } = useBuscaServidores()
 
   return (
     <>
@@ -30,6 +31,8 @@ export default function App() {
           erro={erro}
           aoTentarNovamente={tentarNovamente}
           aoMudarPagina={irParaPagina}
+          ordem={ordem}
+          aoOrdenar={ordenar}
         />
       </main>
 

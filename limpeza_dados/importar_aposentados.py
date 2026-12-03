@@ -4,11 +4,15 @@ Importa o CSV de aposentados para a tabela `aposentados` no PostgreSQL.
 Uso:
     python importar_aposentados.py
 
-Variáveis de ambiente (mesmas do importar_dados.py):
-    DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, APOSENTADOS_CSV
+Variáveis de ambiente:
+    DATABASE_URL (tem prioridade) ou DB_HOST, DB_PORT, DB_NAME, DB_USER,
+    DB_PASSWORD; APOSENTADOS_CSV para trocar o arquivo.
+
+Aceita os dois formatos do portal: o arquivo mensal (só quem se aposentou no
+mês, sem cabeçalho) e o arquivo _FULL (base completa, com cabeçalho). As 18
+colunas estão na mesma ordem nos dois.
 """
 
-import csv
 import os
 from datetime import datetime
 
@@ -24,11 +28,12 @@ DB_CONFIG = {
     "password": os.getenv("DB_PASSWORD", "estudo123"),
 }
 
-APOSENTADOS_CSV = os.getenv("APOSENTADOS_CSV", "../db/APOSENTADOS_082026.csv")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+APOSENTADOS_CSV = os.getenv("APOSENTADOS_CSV", "../db/APOSENTADOS_052026_FULL.csv")
 LIMITE_LINHAS_TESTE = None  # None = importa tudo
 CHUNKSIZE = 50_000
 
-# Ordem real das 18 colunas do arquivo (sem header no CSV original)
+# Ordem real das 18 colunas do arquivo
 COLUNAS_TABELA = [
     "nome", "cpf", "matricula", "orgao", "orgao_sigla", "cod_uorg", "cargo",
     "regime_juridico", "classe", "padrao", "nivel", "tipo_aposentadoria",
@@ -79,6 +84,41 @@ def parse_valor_brl(series: pd.Series):
     return series.map(_parse)
 
 
+def linhas_de_cabecalho(caminho):
+    """1 se a primeira linha é o cabeçalho do arquivo _FULL ("Nome;CPF;..."), senão 0."""
+    with open(caminho, encoding="latin1") as arquivo:
+        primeira = arquivo.readline()
+    return 1 if primeira.upper().startswith("NOME;CPF;") else 0
+
+
+def ler_em_chunks(caminho):
+    """Lê o arquivo em DataFrames de CHUNKSIZE linhas.
+
+    Algumas portarias têm ";" no texto (ex.: "DOU DE 04;05;2006"), o que gera
+    linhas com 19 ou 20 campos. As 13 primeiras e as 4 últimas colunas são
+    fixas, então o que sobra no meio é a portaria (coluna "observacao").
+    """
+    pulo = linhas_de_cabecalho(caminho)
+    n = len(COLUNAS_TABELA)
+    linhas = []
+    with open(caminho, encoding="latin1") as arquivo:
+        for _ in range(pulo):
+            next(arquivo)
+        for linha in arquivo:
+            campos = linha.rstrip("\r\n").split(";")
+            if len(campos) > n:
+                extras = len(campos) - n
+                campos = campos[:13] + [";".join(campos[13:14 + extras])] + campos[14 + extras:]
+            elif len(campos) < n:
+                campos += [None] * (n - len(campos))
+            linhas.append(campos)
+            if len(linhas) >= CHUNKSIZE:
+                yield pd.DataFrame(linhas, columns=COLUNAS_TABELA, dtype=str)
+                linhas = []
+    if linhas:
+        yield pd.DataFrame(linhas, columns=COLUNAS_TABELA, dtype=str)
+
+
 def carregar_aposentados(conn):
     print(f"Lendo {APOSENTADOS_CSV} em chunks de {CHUNKSIZE} linhas...")
     total = 0
@@ -86,23 +126,10 @@ def carregar_aposentados(conn):
     total_campo_invalido = [{}]
     total_linhas_lixo = [0]
 
-    reader = pd.read_csv(
-        APOSENTADOS_CSV,
-        sep=";",
-        encoding="latin1",
-        header=None,  # arquivo não tem cabeçalho
-        dtype=str,
-        chunksize=CHUNKSIZE,
-        quoting=csv.QUOTE_NONE,
-    )
+    reader = ler_em_chunks(APOSENTADOS_CSV)
 
     with conn.cursor() as cur:
         for chunk in reader:
-            n = min(len(chunk.columns), len(COLUNAS_TABELA))
-            chunk.columns = COLUNAS_TABELA[:n] + list(chunk.columns[n:])
-            # descarta colunas extras além das 18 esperadas, se houver
-            chunk = chunk[[c for c in COLUNAS_TABELA if c in chunk.columns]]
-
             for col in COLUNAS_TEXTO:
                 if col in chunk.columns:
                     chunk[col] = strip_str(chunk[col])
@@ -179,7 +206,7 @@ def carregar_aposentados(conn):
 
 
 def main():
-    conn = psycopg2.connect(**DB_CONFIG)
+    conn = psycopg2.connect(DATABASE_URL) if DATABASE_URL else psycopg2.connect(**DB_CONFIG)
     try:
         carregar_aposentados(conn)
     finally:
