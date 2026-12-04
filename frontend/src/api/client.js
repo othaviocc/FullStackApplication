@@ -26,7 +26,9 @@ export const UFS_VALIDAS = [
   'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
 ]
 
-const TEMPO_LIMITE_MS = 15000
+/* 60 s: no plano gratis o Render "dorme" sem uso e a primeira requisicao
+   depois disso pode levar ~50 s so para o servidor acordar. */
+const TEMPO_LIMITE_MS = 60000
 
 /* --------------------------------------------------------------------------
  * Erro da aplicacao
