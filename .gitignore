@@ -1,2 +1,4 @@
 CARREIRA-012017.TXT
 .backvenv/
+# Variaveis com senha (ex.: DATABASE_URL do Neon) nunca vao para o git
+.env
