@@ -24,6 +24,9 @@ CREATE INDEX IF NOT EXISTS idx_ativos_orgao ON servidores_ativos (orgao_atuacao)
 CREATE INDEX IF NOT EXISTS idx_ativos_uf ON servidores_ativos (uf);
 CREATE INDEX IF NOT EXISTS idx_ativos_nome_trgm
     ON servidores_ativos USING GIN (nome gin_trgm_ops);
+-- Busca por nome exato (UPPER(nome) = UPPER(...)): sem este indice o banco
+-- le a tabela inteira, o que no Neon levava ~14 s.
+CREATE INDEX IF NOT EXISTS idx_ativos_nome_upper ON servidores_ativos (UPPER(nome));
 
 -- ------------------------------------------------------------
 -- Tabela: aposentados (dataset APOSENTADOS_082026.csv)
@@ -56,6 +59,7 @@ CREATE INDEX IF NOT EXISTS idx_aposentados_cargo ON aposentados (cargo);
 CREATE INDEX IF NOT EXISTS idx_aposentados_orgao ON aposentados (orgao);
 CREATE INDEX IF NOT EXISTS idx_aposentados_nome_trgm
     ON aposentados USING GIN (nome gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_aposentados_nome_upper ON aposentados (UPPER(nome));
 
 
 -- Exemplos de busca que os índices aceleram:
