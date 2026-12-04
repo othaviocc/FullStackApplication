@@ -11,6 +11,12 @@ EXISTS"/"OR REPLACE", entao rodar de novo nao estraga nada). No Neon e esse
 passo que cria tudo:
 
     DATABASE_URL="postgresql://...neon.tech/...?sslmode=require" python carga_inicial.py
+
+Arquivos esperados na pasta de dados (../db local, /dados no container),
+baixados de https://repositorio.dados.gov.br/segrt/ :
+    CARREIRA_082026.txt          servidores ativos (Cargos e Carreiras/2026)
+    APOSENTADOS_052026_FULL.csv  base completa de aposentados (Aposentados/2026)
+    APOSENTADOS_082026.csv       aposentadorias do mes (ja vem no repositorio)
 """
 
 import os
@@ -20,12 +26,22 @@ import psycopg2
 import importar_aposentados
 import importar_dados
 
-# Caminho do init.sql: /dados no container do importador, ../db rodando local.
-INIT_SQL = os.getenv("INIT_SQL", "../db/init.sql")
+PASTA_DADOS = importar_aposentados.PASTA_DADOS
+INIT_SQL = os.getenv("INIT_SQL", os.path.join(PASTA_DADOS, "init.sql"))
+
+# Aposentados: a base completa (_FULL, maio/2026) e o arquivo do mes mais
+# recente (agosto/2026). Ativos: o arquivo de carreiras de agosto/2026.
+APOSENTADOS_MES_CSV = os.getenv(
+    "APOSENTADOS_MES_CSV", os.path.join(PASTA_DADOS, "APOSENTADOS_082026.csv")
+)
 
 CARGAS = [
-    ("aposentados", importar_aposentados.APOSENTADOS_CSV, importar_aposentados.carregar_aposentados),
-    ("servidores_ativos", importar_dados.CARREIRA_CSV, importar_dados.carregar_ativos),
+    ("aposentados",
+     [importar_aposentados.APOSENTADOS_CSV, APOSENTADOS_MES_CSV],
+     importar_aposentados.carregar_aposentados),
+    ("servidores_ativos",
+     [importar_dados.CARREIRA_CSV],
+     importar_dados.carregar_ativos),
 ]
 
 
@@ -49,13 +65,15 @@ def main():
     conn = psycopg2.connect(**importar_aposentados.DB_CONFIG)
     try:
         criar_tabelas(conn)
-        for tabela, arquivo, carregar in CARGAS:
-            if not os.path.exists(arquivo):
-                print(f"[{tabela}] {arquivo} nao encontrado, importacao pulada.")
-            elif not tabela_vazia(conn, tabela):
+        for tabela, arquivos, carregar in CARGAS:
+            if not tabela_vazia(conn, tabela):
                 print(f"[{tabela}] ja possui dados, importacao pulada.")
-            else:
-                carregar(conn)
+                continue
+            for arquivo in arquivos:
+                if os.path.exists(arquivo):
+                    carregar(conn, arquivo)
+                else:
+                    print(f"[{tabela}] {arquivo} nao encontrado, pulado.")
     finally:
         conn.close()
     print("Carga inicial concluida.")

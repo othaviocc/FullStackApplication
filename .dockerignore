@@ -1,5 +1,6 @@
 # Contexto da raiz do projeto, usado por dois builds:
-#   - importador (limpeza_dados/Dockerfile): scripts de importacao e CSVs
+#   - importador (limpeza_dados/Dockerfile): so os scripts; os dados entram
+#     por volume na hora de rodar
 #   - backend (backend/Dockerfile): API + build do front-end, que no Render
 #     roda como um servico so
 # Funciona como lista do que PODE entrar; o resto (node_modules, .git,
@@ -7,8 +8,6 @@
 *
 !limpeza_dados/*.py
 !limpeza_dados/requirements.txt
-!db/*.csv
-!db/init.sql
 !backend/*.py
 !backend/requirements.txt
 !frontend/package.json

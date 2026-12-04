@@ -36,8 +36,9 @@ services:
       - DB_USER=admin_executivo
       - DB_PASS=senha_segura
       - DB_NAME=servidores_db
-      - APOSENTADOS_CSV=/dados/APOSENTADOS_082026.csv
-      - CARREIRA_CSV=/dados/CARREIRA-012017.csv
+    # Pasta com init.sql e os arquivos baixados do portal (so leitura).
+    volumes:
+      - ./db:/dados:ro
     depends_on:
       db-server:
         condition: service_healthy

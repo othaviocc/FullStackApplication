@@ -1,1 +1,5 @@
 CARREIRA-012017.csv
+# Bases completas do portal (centenas de MB): baixar, nunca versionar
+CARREIRA_*.txt
+CARREIRA_*.TXT
+APOSENTADOS_*_FULL.csv
