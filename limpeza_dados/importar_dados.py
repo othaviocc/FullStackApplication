@@ -9,8 +9,9 @@ Variáveis de ambiente (opcionais, têm valor padrão):
     DB_PORT (default: 5432)
     DB_NAME (default: servidores_db)
     DB_USER (default: postgres)
-    DB_PASSWORD (default: estudo123)
-    CARREIRA_CSV (default: CARREIRA-012017.csv)
+    DB_PASS (default: estudo123)
+    DATABASE_URL (tem prioridade sobre as DB_*; ex.: banco no Neon)
+    CARREIRA_CSV (default: PASTA_DADOS/CARREIRA_082026.txt)
 
 Requisitos: pandas, psycopg2-binary  (ver requirements.txt)
 """
@@ -26,19 +27,23 @@ from psycopg2.extras import execute_values
 # Configuração — ajuste aqui se seu usuário/senha forem diferentes
 # --------------------------------------------------------------
 # Com DATABASE_URL (banco no Neon) a conexao vem inteira nessa variavel;
-# sem ela, usa as variaveis separadas do docker-compose.
-DB_CONFIG = {"dsn": os.environ["DATABASE_URL"]} if os.getenv("DATABASE_URL") else {
+# sem ela, usa as variaveis separadas do docker-compose. A senha aceita
+# DB_PASS (nome usado no compose) ou DB_PASSWORD.
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+DB_CONFIG = {"dsn": DATABASE_URL} if DATABASE_URL else {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": os.getenv("DB_PORT", "5432"),
     "dbname": os.getenv("DB_NAME", "servidores_db"),
     "user": os.getenv("DB_USER", "postgres"),
-    "password": os.getenv("DB_PASS", "estudo123"),
+    "password": os.getenv("DB_PASS") or os.getenv("DB_PASSWORD", "estudo123"),
 }
 
-CARREIRA_CSV = os.getenv("CARREIRA_CSV", "../db/CARREIRA-012017.csv")
+# Pasta dos arquivos: /dados dentro do container, ../db rodando local.
+PASTA_DADOS = os.getenv("PASTA_DADOS", "/dados" if os.path.isdir("/dados") else "../db")
 
-# Coloque um número pequeno (ex: 100) pra testar rápido primeiro.
-# Deixe None pra importar o arquivo inteiro.
+CARREIRA_CSV = os.getenv("CARREIRA_CSV", os.path.join(PASTA_DADOS, "CARREIRA_082026.txt"))
+
+
 LIMITE_LINHAS_TESTE = None
 
 CHUNKSIZE = 50_000  # o arquivo tem ~180MB, lemos em pedaços pra não estourar memória
@@ -76,9 +81,23 @@ LIMITE_TAMANHO = {
 }
 
 
+# Linhas de soma que o arquivo de origem mistura com os servidores, ex:
+#   "TOTAL DA CARREIRA 972:" e "TOTAL GERAL:" (CPF vazio, valor = soma)
+REGEX_LINHA_TOTAL = r"^TOTAL( DA CARREIRA \S+| GERAL)\s*:"
+
+
 # --------------------------------------------------------------
-# Helpers de limpeza (mesma lógica que você já testou na mão no psql)
+# Helpers de limpeza 
 # --------------------------------------------------------------
+def linhas_antes_do_header(caminho: str) -> int:
+    """Os arquivos a partir de 2026 começam com uma linha de título
+    (ex: 'CARREIRA.082026') antes do header 'Nome;CPF;...'. Os antigos não.
+    Retorna quantas linhas pular para cair direto no header."""
+    with open(caminho, encoding="latin1") as f:
+        primeira = f.readline()
+    return 0 if primeira.lstrip().upper().startswith("NOME;") else 1
+
+
 def strip_str(series: pd.Series) -> pd.Series:
     """Remove espaços sobrando e transforma vazio/'nan' em None (NULL no banco)."""
     return series.astype(str).str.strip().replace({"": None, "nan": None})
@@ -101,18 +120,21 @@ def parse_valor_brl(series: pd.Series):
 # --------------------------------------------------------------
 # Carga
 # --------------------------------------------------------------
-def carregar_ativos(conn):
-    print(f"Lendo {CARREIRA_CSV} em chunks de {CHUNKSIZE} linhas...")
+def carregar_ativos(conn, caminho=None):
+    caminho = caminho or CARREIRA_CSV
+    print(f"Lendo {caminho} em chunks de {CHUNKSIZE} linhas...")
     total = 0
     total_descartadas = [0]  # linhas sem nome
     total_campo_invalido = [{}]  # {nome_coluna: quantidade_anulada}
     total_linhas_lixo = [0]  # linhas completamente descartadas por erro de dado
+    total_linhas_total = [0]  # linhas de soma "TOTAL DA CARREIRA"/"TOTAL GERAL"
 
     reader = pd.read_csv(
-        CARREIRA_CSV,
+        caminho,
         sep=";",
         encoding="latin1",   # o mesmo "28591 / ISO" que você usou no Power BI
         dtype=str,
+        skiprows=linhas_antes_do_header(caminho),
         chunksize=CHUNKSIZE,
         quoting=csv.QUOTE_NONE,  # ignora aspas por completo - o arquivo não usa
                                  # aspas de verdade, e um '"' acidental (corrupção
@@ -136,6 +158,11 @@ def carregar_ativos(conn):
             # Descarta linhas sem nome (violaria o NOT NULL, e não são úteis
             # pra busca de qualquer forma - normalmente são registros "lixo"
             # do próprio dataset de origem, ex: CPF genérico + valor 0.00)
+            # Descarta as linhas de soma (não são servidores)
+            eh_total = chunk["nome"].fillna("").str.match(REGEX_LINHA_TOTAL)
+            total_linhas_total[0] += int(eh_total.sum())
+            chunk = chunk[~eh_total]
+
             antes = len(chunk)
             chunk = chunk[chunk["nome"].notna()]
             descartadas = antes - len(chunk)
@@ -201,6 +228,8 @@ def carregar_ativos(conn):
                 break
 
     print(f"Total final: {total} registros em 'servidores_ativos'.")
+    if total_linhas_total[0] > 0:
+        print(f"Info: {total_linhas_total[0]} linha(s) de TOTAL (soma por carreira/geral) ignorada(s).")
     if total_descartadas[0] > 0:
         print(f"Atenção: {total_descartadas[0]} linha(s) descartada(s) por nome ausente.")
     for col, qtd in total_campo_invalido[0].items():
