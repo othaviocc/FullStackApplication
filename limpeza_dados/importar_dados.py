@@ -25,7 +25,9 @@ from psycopg2.extras import execute_values
 # --------------------------------------------------------------
 # Configuração — ajuste aqui se seu usuário/senha forem diferentes
 # --------------------------------------------------------------
-DB_CONFIG = {
+# Com DATABASE_URL (banco no Neon) a conexao vem inteira nessa variavel;
+# sem ela, usa as variaveis separadas do docker-compose.
+DB_CONFIG = {"dsn": os.environ["DATABASE_URL"]} if os.getenv("DATABASE_URL") else {
     "host": os.getenv("DB_HOST", "localhost"),
     "port": os.getenv("DB_PORT", "5432"),
     "dbname": os.getenv("DB_NAME", "servidores_db"),

@@ -12,5 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY limpeza_dados/*.py ./
 COPY db/*.csv /dados/
+COPY db/init.sql /dados/init.sql
+ENV INIT_SQL=/dados/init.sql
 
 CMD ["python", "carga_inicial.py"]
