@@ -1,10 +1,17 @@
+import os
+
 import database
-from flask import Flask, request, jsonify, wrappers
+from flask import Flask, request, jsonify, send_from_directory, wrappers
 from psycopg2.extensions import connection
 from psycopg2.extras import RealDictCursor
 from werkzeug.exceptions import HTTPException
 
-app = Flask(__name__)
+# static_folder=None: os arquivos do site sao servidos pelas rotas la embaixo.
+app = Flask(__name__, static_folder=None)
+
+# Build do front-end copiado pelo Dockerfile. No Render o mesmo servico entrega
+# o site e a API; no docker-compose quem serve o site e o nginx.
+PASTA_SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
 
 LIMITE_PADRAO = 20
 LIMITE_MAXIMO = 100
@@ -29,9 +36,28 @@ def escapar_like(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-@app.route("/", methods=["GET"])
-def index():
+@app.route("/api/status", methods=["GET"])
+def status():
     return jsonify({"status": "ok"})
+
+
+@app.route("/", defaults={"caminho": ""})
+@app.route("/<path:caminho>")
+def site(caminho: str):
+    # Endereco de API que nao existe continua respondendo erro em JSON.
+    if caminho.startswith("api/") or not os.path.isdir(PASTA_SITE):
+        if caminho == "":
+            return jsonify({"status": "ok"})
+        return erro("Endereco nao encontrado.", 404)
+
+    # Arquivo que existe (JS, CSS, fontes) vai direto; qualquer outro caminho
+    # devolve o index.html, porque quem cuida das telas e o React.
+    if caminho and os.path.isfile(os.path.join(PASTA_SITE, caminho)):
+        return send_from_directory(PASTA_SITE, caminho)
+    # Pediu um arquivo (tem extensao) que nao existe: 404 de verdade.
+    if "." in caminho.rsplit("/", 1)[-1]:
+        return erro("Arquivo nao encontrado.", 404)
+    return send_from_directory(PASTA_SITE, "index.html")
 
 
 @app.route("/api/servidores")

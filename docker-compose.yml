@@ -46,8 +46,9 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      # Raiz do projeto: a imagem do backend tambem inclui o build do front.
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: backend-api
     restart: always
     environment:

@@ -1,6 +1,18 @@
-# Usado so pelo build do servico "importador" (contexto = raiz do projeto).
-# Envia apenas os scripts de importacao e os CSVs, nao o projeto inteiro.
+# Contexto da raiz do projeto, usado por dois builds:
+#   - importador (limpeza_dados/Dockerfile): scripts de importacao e CSVs
+#   - backend (backend/Dockerfile): API + build do front-end, que no Render
+#     roda como um servico so
+# Funciona como lista do que PODE entrar; o resto (node_modules, .git,
+# .env com senha...) fica de fora.
 *
 !limpeza_dados/*.py
 !limpeza_dados/requirements.txt
 !db/*.csv
+!db/init.sql
+!backend/*.py
+!backend/requirements.txt
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/src
